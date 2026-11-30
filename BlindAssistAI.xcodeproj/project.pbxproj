@@ -79,9 +79,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				501CCF8530B461DE00B320EE /* FastVLM.framework in Frameworks */,
-				E454A1DF61AB40E28EDEB8A3 /* MLX in Frameworks */,
-				04DF39DF9A834C0B913EE0A2 /* MLXLMCommon in Frameworks */,
-				8E3283F713D246B5BAEC2309 /* MLXVLM in Frameworks */,
+
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -143,9 +141,7 @@
 			);
 			name = BlindAssistAI;
 			packageProductDependencies = (
-				D856852412C54C9DB69D1A93 /* MLX */,
-				C879ACC0373F47C99B585996 /* MLXLMCommon */,
-				83C6594C311C46999C9074C4 /* MLXVLM */,
+
 			);
 			productName = BlindAssistAI;
 			productReference = 508E3A5D2FB1D678007C927E /* BlindAssistAI.app */;
