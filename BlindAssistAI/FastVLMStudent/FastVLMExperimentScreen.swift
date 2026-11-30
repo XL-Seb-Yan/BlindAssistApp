@@ -27,6 +27,16 @@ struct FastVLMExperimentScreen: View {
 
                 Text(vm.localStatus)
                     .font(.subheadline)
+                // 手动加载模型，方便区分界面问题和模型加载问题。
+                Button("Load FastVLM Model") {
+                    Task {
+                        print("[FastVLM] User requested model loading")
+                        await vm.prepareModel()
+                        print("[FastVLM] Model loading task finished")
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(vm.isLoadingModel)
                 HStack {
                     Text("Local analyses: \(vm.localCount)")
                     Spacer()
@@ -68,7 +78,6 @@ struct FastVLMExperimentScreen: View {
             .padding()
         }
         .navigationTitle("FastVLM Experiment")
-        .task { await vm.prepareModel() }
         .onDisappear { vm.stop() }
     }
 }

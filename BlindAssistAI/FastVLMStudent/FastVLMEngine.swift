@@ -28,6 +28,32 @@ final class FastVLMEngine {
     func prepare() async throws {
         guard modelContainer == nil else { return }
         MLX.GPU.set(cacheLimit: 20 * 1024 * 1024)
+        // 检查 FastVLM.framework 的实际位置和模型配置文件。
+        let frameworkBundle = Bundle(for: FastVLM.self)
+
+        print("[FastVLM] Framework path:")
+        print(frameworkBundle.bundleURL.path)
+
+        let configURL = frameworkBundle.url(
+            forResource: "config",
+            withExtension: "json"
+        )
+
+        print("[FastVLM] Config path:")
+        print(configURL?.path ?? "CONFIG NOT FOUND")
+
+        guard configURL != nil else {
+            throw NSError(
+                domain: "BlindAssist.FastVLM",
+                code: 1001,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "FastVLM config.json is missing from framework bundle."
+                ]
+            )
+        }
+
+        print("[FastVLM] Starting model container load")
 
         // config.json、权重和 fastvithd 视觉编码器由官方 FastVLM 框架提供。
         let container = try await VLMModelFactory.shared.loadContainer(
