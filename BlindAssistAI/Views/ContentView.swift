@@ -201,6 +201,18 @@ struct ContentView: View {
 
   private var actionButtons: some View {
     VStack(spacing: 14) {
+        // FastVLM 独立试验入口：原有拍照和云端连续模式不变。
+        NavigationLink {
+            FastVLMExperimentScreen()
+        } label: {
+            Label("FastVLM 本地视觉实验", systemImage: "brain.head.profile")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding()
+        }
+        .buttonStyle(.borderedProminent)
+
+
         LargeActionButton(
             title: viewModel.isContinuousMode ? "停止连续识别" : "开始连续识别",
             systemImage: viewModel.isContinuousMode ? "stop.fill" : "video.fill",

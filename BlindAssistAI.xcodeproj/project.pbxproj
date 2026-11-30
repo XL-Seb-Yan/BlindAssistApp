@@ -6,7 +6,44 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		501CCF8530B461DE00B320EE /* FastVLM.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 501CCF8330B460BC00B320EE /* FastVLM.framework */; };
+		501CCF8630B461DE00B320EE /* FastVLM.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 501CCF8330B460BC00B320EE /* FastVLM.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		501CCF8230B460BC00B320EE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 501CCF7230B460BB00B320EE /* FastVLM.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = C39BB3E62D79082A005DB8FB;
+			remoteInfo = FastVLM;
+		};
+		501CCF8830B4622700B320EE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 501CCF7230B460BB00B320EE /* FastVLM.xcodeproj */;
+			proxyType = 1;
+			remoteGlobalIDString = C39BB3E52D79082A005DB8FB;
+			remoteInfo = FastVLM;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		501CCF8730B461DE00B320EE /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				501CCF8630B461DE00B320EE /* FastVLM.framework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		501CCF7230B460BB00B320EE /* FastVLM.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = FastVLM.xcodeproj; sourceTree = "<group>"; };
 		508E3A5D2FB1D678007C927E /* BlindAssistAI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BlindAssistAI.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -36,16 +73,33 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				501CCF8530B461DE00B320EE /* FastVLM.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		501CCF7330B460BB00B320EE /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				501CCF8330B460BC00B320EE /* FastVLM.framework */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		501CCF8430B461DE00B320EE /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 		508E3A542FB1D678007C927E = {
 			isa = PBXGroup;
 			children = (
 				508E3A5F2FB1D678007C927E /* BlindAssistAI */,
+				501CCF8430B461DE00B320EE /* Frameworks */,
 				508E3A5E2FB1D678007C927E /* Products */,
 			);
 			sourceTree = "<group>";
@@ -68,10 +122,12 @@
 				508E3A592FB1D678007C927E /* Sources */,
 				508E3A5A2FB1D678007C927E /* Frameworks */,
 				508E3A5B2FB1D678007C927E /* Resources */,
+				501CCF8730B461DE00B320EE /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				501CCF8930B4622700B320EE /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				508E3A5F2FB1D678007C927E /* BlindAssistAI */,
@@ -110,12 +166,28 @@
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 508E3A5E2FB1D678007C927E /* Products */;
 			projectDirPath = "";
+			projectReferences = (
+				{
+					ProductGroup = 501CCF7330B460BB00B320EE /* Products */;
+					ProjectRef = 501CCF7230B460BB00B320EE /* FastVLM.xcodeproj */;
+				},
+			);
 			projectRoot = "";
 			targets = (
 				508E3A5C2FB1D678007C927E /* BlindAssistAI */,
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXReferenceProxy section */
+		501CCF8330B460BC00B320EE /* FastVLM.framework */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.framework;
+			path = FastVLM.framework;
+			remoteRef = 501CCF8230B460BC00B320EE /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+/* End PBXReferenceProxy section */
 
 /* Begin PBXResourcesBuildPhase section */
 		508E3A5B2FB1D678007C927E /* Resources */ = {
@@ -136,6 +208,14 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		501CCF8930B4622700B320EE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = FastVLM;
+			targetProxy = 501CCF8830B4622700B320EE /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		508E3A662FB1D67A007C927E /* Debug */ = {
