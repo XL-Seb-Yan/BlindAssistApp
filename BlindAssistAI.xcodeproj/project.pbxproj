@@ -1,5 +1,4 @@
 // !$*UTF8*$!
-/* FASTVLM_JASON_REPAIR_1130 */
 {
 	archiveVersion = 1;
 	classes = {
@@ -10,22 +9,19 @@
 /* Begin PBXBuildFile section */
 		501CCF8530B461DE00B320EE /* FastVLM.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 501CCF8330B460BC00B320EE /* FastVLM.framework */; };
 		501CCF8630B461DE00B320EE /* FastVLM.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 501CCF8330B460BC00B320EE /* FastVLM.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		E454A1DF61AB40E28EDEB8A3 /* MLX in Frameworks */ = {isa = PBXBuildFile; productRef = D856852412C54C9DB69D1A93 /* MLX */; };
-		04DF39DF9A834C0B913EE0A2 /* MLXLMCommon in Frameworks */ = {isa = PBXBuildFile; productRef = C879ACC0373F47C99B585996 /* MLXLMCommon */; };
-		8E3283F713D246B5BAEC2309 /* MLXVLM in Frameworks */ = {isa = PBXBuildFile; productRef = 83C6594C311C46999C9074C4 /* MLXVLM */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
 		501CCF8230B460BC00B320EE /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 501CCF7230B460BB00B320EE /* FastVLM.xcodeproj */;
+			containerPortal = 501CCF7230B460BB00B320EE /* /Users/jasonhuang/Developer/FastVLMAppleVendor/app/FastVLM.xcodeproj */;
 			proxyType = 2;
 			remoteGlobalIDString = C39BB3E62D79082A005DB8FB;
 			remoteInfo = FastVLM;
 		};
 		501CCF8830B4622700B320EE /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 501CCF7230B460BB00B320EE /* FastVLM.xcodeproj */;
+			containerPortal = 501CCF7230B460BB00B320EE /* /Users/jasonhuang/Developer/FastVLMAppleVendor/app/FastVLM.xcodeproj */;
 			proxyType = 1;
 			remoteGlobalIDString = C39BB3E52D79082A005DB8FB;
 			remoteInfo = FastVLM;
@@ -47,7 +43,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		501CCF7230B460BB00B320EE /* FastVLM.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = "/Users/jasonhuang/Developer/FastVLMAppleVendor/app/FastVLM.xcodeproj"; sourceTree = "<absolute>"; };
+		501CCF7230B460BB00B320EE /* /Users/jasonhuang/Developer/FastVLMAppleVendor/app/FastVLM.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = /Users/jasonhuang/Developer/FastVLMAppleVendor/app/FastVLM.xcodeproj; sourceTree = "<absolute>"; };
+		50835CEB30C6CABD00ABEBC0 /* FastVLM.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = FastVLM.xcodeproj; sourceTree = "<group>"; };
 		508E3A5D2FB1D678007C927E /* BlindAssistAI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BlindAssistAI.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -56,7 +53,6 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
-				FastVLM.xcodeproj,
 			);
 			target = 508E3A5C2FB1D678007C927E /* BlindAssistAI */;
 		};
@@ -79,7 +75,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				501CCF8530B461DE00B320EE /* FastVLM.framework in Frameworks */,
-
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -101,13 +96,20 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
+		50835CED30C6CABD00ABEBC0 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
 		508E3A542FB1D678007C927E = {
 			isa = PBXGroup;
 			children = (
 				508E3A5F2FB1D678007C927E /* BlindAssistAI */,
 				501CCF8430B461DE00B320EE /* Frameworks */,
 				508E3A5E2FB1D678007C927E /* Products */,
-				501CCF7230B460BB00B320EE /* FastVLM.xcodeproj */,
+				501CCF7230B460BB00B320EE /* /Users/jasonhuang/Developer/FastVLMAppleVendor/app/FastVLM.xcodeproj */,
 			);
 			sourceTree = "<group>";
 		};
@@ -141,7 +143,6 @@
 			);
 			name = BlindAssistAI;
 			packageProductDependencies = (
-
 			);
 			productName = BlindAssistAI;
 			productReference = 508E3A5D2FB1D678007C927E /* BlindAssistAI.app */;
@@ -171,18 +172,22 @@
 			);
 			mainGroup = 508E3A542FB1D678007C927E;
 			minimizedProjectReferenceProxies = 1;
-			preferredProjectObjectVersion = 77;
-			productRefGroup = 508E3A5E2FB1D678007C927E /* Products */;
-			projectDirPath = "";
 			packageReferences = (
 				F45C9FDD81DC4892BB2D921E /* XCRemoteSwiftPackageReference "mlx-swift" */,
 				51609C9871794138B15E1BF4 /* XCRemoteSwiftPackageReference "mlx-swift-examples" */,
 				1E9DCCD856D3449EB2DD42F9 /* XCRemoteSwiftPackageReference "swift-transformers" */,
 			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 508E3A5E2FB1D678007C927E /* Products */;
+			projectDirPath = "";
 			projectReferences = (
 				{
 					ProductGroup = 501CCF7330B460BB00B320EE /* Products */;
-					ProjectRef = 501CCF7230B460BB00B320EE /* FastVLM.xcodeproj */;
+					ProjectRef = 501CCF7230B460BB00B320EE /* /Users/jasonhuang/Developer/FastVLMAppleVendor/app/FastVLM.xcodeproj */;
+				},
+				{
+					ProductGroup = 50835CED30C6CABD00ABEBC0 /* Products */;
+					ProjectRef = 50835CEB30C6CABD00ABEBC0 /* FastVLM.xcodeproj */;
 				},
 			);
 			projectRoot = "";
@@ -229,42 +234,6 @@
 			targetProxy = 501CCF8830B4622700B320EE /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
-
-/* Begin XCRemoteSwiftPackageReference section */
-		F45C9FDD81DC4892BB2D921E /* XCRemoteSwiftPackageReference "mlx-swift" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/ml-explore/mlx-swift";
-			requirement = {kind = exactVersion; version = 0.21.2; };
-		};
-		51609C9871794138B15E1BF4 /* XCRemoteSwiftPackageReference "mlx-swift-examples" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/ml-explore/mlx-swift-examples";
-			requirement = {kind = exactVersion; version = 2.21.2; };
-		};
-		1E9DCCD856D3449EB2DD42F9 /* XCRemoteSwiftPackageReference "swift-transformers" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/huggingface/swift-transformers";
-			requirement = {kind = exactVersion; version = 0.1.18; };
-		};
-/* End XCRemoteSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		D856852412C54C9DB69D1A93 /* MLX */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = F45C9FDD81DC4892BB2D921E /* XCRemoteSwiftPackageReference */;
-			productName = MLX;
-		};
-		C879ACC0373F47C99B585996 /* MLXLMCommon */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 51609C9871794138B15E1BF4 /* XCRemoteSwiftPackageReference */;
-			productName = MLXLMCommon;
-		};
-		83C6594C311C46999C9074C4 /* MLXVLM */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 51609C9871794138B15E1BF4 /* XCRemoteSwiftPackageReference */;
-			productName = MLXVLM;
-		};
-/* End XCSwiftPackageProductDependency section */
 
 /* Begin XCBuildConfiguration section */
 		508E3A662FB1D67A007C927E /* Debug */ = {
@@ -482,6 +451,33 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		1E9DCCD856D3449EB2DD42F9 /* XCRemoteSwiftPackageReference "swift-transformers" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/huggingface/swift-transformers";
+			requirement = {
+				kind = exactVersion;
+				version = 0.1.18;
+			};
+		};
+		51609C9871794138B15E1BF4 /* XCRemoteSwiftPackageReference "mlx-swift-examples" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/ml-explore/mlx-swift-examples";
+			requirement = {
+				kind = exactVersion;
+				version = 2.21.2;
+			};
+		};
+		F45C9FDD81DC4892BB2D921E /* XCRemoteSwiftPackageReference "mlx-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/ml-explore/mlx-swift";
+			requirement = {
+				kind = exactVersion;
+				version = 0.21.2;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
 	};
 	rootObject = 508E3A552FB1D678007C927E /* Project object */;
 }

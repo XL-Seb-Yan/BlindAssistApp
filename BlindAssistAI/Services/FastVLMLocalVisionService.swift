@@ -1,50 +1,85 @@
 import Foundation
 import UIKit
+import CryptoKit
 
-/// 把本地生成式视觉模型接入原有的 VisionAnalysisResult 数据结构。
-/// 注意：FastVLM 是场景描述模型，不是经过验证的危险程度分类器。
-/// 因此本地模式一律使用 unknown 风险等级，不产生行走方向指示。
+/// 本地 FastVLM 输出小 JSON；在 App 层验证并转换成与豆包相同的 VisionAnalysisResult。
+/// 本服务仅依赖已经修好的 FastVLMEngine / Bridge，不直接 import MLX。
 @MainActor
 final class FastVLMLocalVisionService {
     private let engine = FastVLMEngine()
 
     var loaded: Bool { engine.loaded }
 
-    /// 只有用户点击“加载本地模型”时才触发，避免打开首页就立即初始化模型。
     func prepare() async throws {
         try await engine.prepare()
     }
 
-    /// 所有推理留在官方 FastVLM.framework 中的 Bridge 内部执行。
-    /// 此类不导入 MLX / MLXVLM，从而保留上次修复的运行时链接边界。
     func analyze(_ image: UIImage) async throws
         -> (result: VisionAnalysisResult, milliseconds: Double) {
         guard loaded else {
+            #if DEBUG
+            FastVLMDebugLog.shared.event("模型未加载", detail: "请先点击加载 FastVLM 模型")
+            #endif
             throw NSError(
-                domain: "BlindAssist.FastVLM",
-                code: 2001,
+                domain: "BlindAssist.FastVLM", code: 2001,
                 userInfo: [NSLocalizedDescriptionKey: "Please load FastVLM first."]
             )
         }
+        #if DEBUG
+            // 计算当前输入图片的指纹，确认每次分析的是不是新画面。
+            if let imageData = image.jpegData(compressionQuality: 0.6) {
+                let fingerprint = SHA256.hash(data: imageData)
+                    .map { String(format: "%02x", $0) }
+                    .joined()
 
-        let output = try await engine.analyze(image: image)
-        let answer = FastVLMAnswer.parse(output.text)
-        let description = answer.description
-
-        // 原有 FastVLM Prompt 要求英文输出，暂时保留原文，避免伪翻译。
-        // 语音播放时可使用 en-US；中文模型提示可在下个实验阶段测试。
-        let readable = LocalizedText(
-            traditionalChinese: description,
-            simplifiedChinese: description,
-            english: description
+                FastVLMDebugLog.shared.event(
+                    "输入画面",
+                    detail: "SHA256=\(fingerprint.prefix(12)), " +
+                            "size=\(Int(image.size.width))x\(Int(image.size.height))"
+                )
+            }
+            #endif
+        // 让视觉模型只生成少量 JSON 观察字段。
+        #if DEBUG
+        FastVLMDebugLog.shared.event("开始 FastVLM 本地推理")
+        #endif
+        let output: (text: String, milliseconds: Double)
+        do {
+            output = try await engine.analyze(
+                image: image,
+                prompt: FastVLMJSONPrompt.observation
+            )
+        } catch {
+            #if DEBUG
+            FastVLMDebugLog.shared.event("本地推理失败", detail: error.localizedDescription)
+            #endif
+            throw error
+        }
+        let observation = FastVLMObservationParser.parse(output.text)
+        #if DEBUG
+        FastVLMDebugLog.shared.modelOutput(
+            raw: output.text,
+            isValidJSON: observation != nil,
+            hazard: observation?.hazard,
+            position: observation?.position,
+            uncertain: observation?.uncertain,
+            milliseconds: output.milliseconds
         )
+        #endif
 
-        let result = VisionAnalysisResult(
-            riskLevel: .unknown,
-            mainObstacle: readable,
-            direction: "unknown",
-            spokenResponse: readable
+        // JSON 不合法时，保守返回 unknown，不虚构风险等级或行走路线。
+        // 可以在调试时通过下方日志查看是否解析成功，但不打印原始图像或场景文字。
+        #if DEBUG
+        print("[FastVLMJSON] valid=\(observation != nil), latencyMs=\(Int(output.milliseconds))")
+        #endif
+
+        let result = FastVLMRiskAdapter.convert(observation)
+        #if DEBUG
+        FastVLMDebugLog.shared.event(
+            "已生成首页结果",
+            detail: "riskLevel=\(result.riskLevel.rawValue), direction=\(result.direction)"
         )
+        #endif
         return (result: result, milliseconds: output.milliseconds)
     }
 }

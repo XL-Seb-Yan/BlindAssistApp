@@ -65,6 +65,9 @@ final class AssistantViewModel: ObservableObject {
         stopContinuousMode()
         speechManager.stop()
         recognitionMode = mode
+        #if DEBUG
+        FastVLMDebugLog.shared.event("模式切换", detail: "\(mode.rawValue)")
+        #endif
         capturedImage = nil
         lastLocalLatencyMs = 0
         status = .idle
@@ -82,6 +85,9 @@ final class AssistantViewModel: ObservableObject {
         guard !fastVLMIsLoading, !fastVLMIsReady else { return }
         fastVLMIsLoading = true
         fastVLMStatus = "正在加载 FastVLM 0.5B..."
+        #if DEBUG
+        FastVLMDebugLog.shared.event("开始加载 FastVLM 模型")
+        #endif
         Task { @MainActor [weak self] in
             guard let self else { return }
             defer { self.fastVLMIsLoading = false }
@@ -89,8 +95,14 @@ final class AssistantViewModel: ObservableObject {
                 try await self.localVision.prepare()
                 self.fastVLMIsReady = self.localVision.loaded
                 self.fastVLMStatus = self.fastVLMIsReady ? "FastVLM 已加载，可以识别" : "模型未能加载"
+                #if DEBUG
+                FastVLMDebugLog.shared.event("模型加载结束", detail: self.fastVLMStatus)
+                #endif
             } catch {
                 self.fastVLMStatus = "加载失败：\(error.localizedDescription)"
+                #if DEBUG
+                FastVLMDebugLog.shared.event("模型加载失败", detail: error.localizedDescription)
+                #endif
             }
         }
     }
@@ -100,7 +112,21 @@ final class AssistantViewModel: ObservableObject {
         async throws -> VisionAnalysisResult {
         switch mode {
         case .doubao:
-            return try await analyzer.analyzeImage(image)
+            #if DEBUG
+            FastVLMDebugLog.shared.event("豆包云端请求开始")
+            #endif
+            do {
+                let cloudResult = try await analyzer.analyzeImage(image)
+                #if DEBUG
+                FastVLMDebugLog.shared.event("豆包云端返回", detail: "risk=\(cloudResult.riskLevel.rawValue)")
+                #endif
+                return cloudResult
+            } catch {
+                #if DEBUG
+                FastVLMDebugLog.shared.event("豆包云端失败", detail: error.localizedDescription)
+                #endif
+                throw error
+            }
         case .fastVLM:
             let output = try await localVision.analyze(image)
             lastLocalLatencyMs = output.milliseconds
@@ -114,7 +140,13 @@ final class AssistantViewModel: ObservableObject {
         case .doubao:
             handleResultFeedback(result)
         case .fastVLM:
-            speechManager.speak(result.spokenResponse.english, language: "en-US")
+            // 风险提示来自未经验证的单帧观察规则，不视为可靠导航。
+            // 使用既有语言设置播报本地的结构化结果。
+            if result.riskLevel == .high {
+                hapticManager.warning()
+            }
+            speechManager.speak(result.spokenResponse.value(for: language),
+                                language: language.speechCode)
         }
     }
 
@@ -164,6 +196,9 @@ final class AssistantViewModel: ObservableObject {
 
   func handleCapturedImage(_ image: UIImage) {
     capturedImage = image
+    #if DEBUG
+    FastVLMDebugLog.shared.event("收到拍照画面", detail: "\(image.size.width) × \(image.size.height) 像素")
+    #endif
     analyzeCapturedImage()
   }
 
@@ -197,6 +232,9 @@ final class AssistantViewModel: ObservableObject {
                 presentFeedback(result, mode: selectedMode)
 
             } catch {
+                #if DEBUG
+                FastVLMDebugLog.shared.event("拍照分析报错", detail: error.localizedDescription)
+                #endif
                 guard recognitionMode == selectedMode else { return }
                 latestResult = VisionAnalysisResult(
                     riskLevel: .unknown,
@@ -229,6 +267,9 @@ final class AssistantViewModel: ObservableObject {
 
         liveRunID += 1
         isContinuousMode = true
+        #if DEBUG
+        FastVLMDebugLog.shared.event("开始连续识别", detail: recognitionMode.rawValue)
+        #endif
         continuousAnalysisCount = 0
         lastSpokenSignature = nil
         lastSpokenAt = .distantPast
@@ -300,6 +341,9 @@ final class AssistantViewModel: ObservableObject {
                       !Task.isCancelled else { return }
 
                 print("[表情] Continuous analysis failed:", error)
+                #if DEBUG
+                FastVLMDebugLog.shared.event("连续分析报错", detail: error.localizedDescription)
+                #endif
                 self.status = .failed
                 self.latestResult = VisionAnalysisResult(
                     riskLevel: .unknown,

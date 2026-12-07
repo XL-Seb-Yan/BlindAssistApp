@@ -15,10 +15,10 @@ final class FastVLMEngine {
         try await bridge.prepare()
     }
 
-    func analyze(image: UIImage) async throws -> (text: String, milliseconds: Double) {
-        try await bridge.analyze(
-            image: image,
-            prompt: FastVLMPrompt.obstacleAwareness
-        )
+    // 可选传入短 JSON 提示词；实验页面保留原有场景描述提示词。
+    func analyze(image: UIImage,
+                 prompt: String = FastVLMPrompt.obstacleAwareness) async throws
+        -> (text: String, milliseconds: Double) {
+        try await bridge.analyze(image: image, prompt: prompt)
     }
 }

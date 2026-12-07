@@ -1,7 +1,13 @@
 import SwiftUI
+#if DEBUG
+import UIKit
+#endif
 
 struct ContentView: View {
   @StateObject private var viewModel = AssistantViewModel()
+  #if DEBUG
+  @StateObject private var debugLog = FastVLMDebugLog.shared
+  #endif
     @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
@@ -24,6 +30,9 @@ struct ContentView: View {
             cameraPreviewSection
             statusCard
             resultCard
+            #if DEBUG
+            debugPanel
+            #endif
             actionButtons
             safetyNotice
           }
@@ -124,7 +133,7 @@ struct ContentView: View {
             .font(.caption.monospacedDigit())
             .foregroundColor(.white.opacity(0.7))
         }
-        Text("实验模式：英文场景描述，不提供安全等级或行走方向。")
+        Text("实验模式：短 JSON + 初步潜在风险提醒（未经验证）；不提供行走方向。")
           .font(.caption)
           .foregroundColor(.yellow)
       } else {
@@ -137,6 +146,59 @@ struct ContentView: View {
     .background(Color.white.opacity(0.12))
     .cornerRadius(20)
   }
+
+  #if DEBUG
+  // Expand this panel to inspect pipeline stage, raw model text and parsing.
+  // It is compiled only in Debug builds and never appears in a Release app.
+  private var debugPanel: some View {
+    DisclosureGroup {
+      VStack(alignment: .leading, spacing: 10) {
+        Text("阶段：\(debugLog.stage)")
+        Text("JSON：\(debugLog.parseStatus)")
+        Text("上次本地耗时：\(debugLog.latencyText)")
+        Divider()
+        Text("FastVLM 原始返回：").fontWeight(.semibold)
+        ScrollView(.vertical) {
+          Text(debugLog.lastRawOutput.isEmpty ? "尚未收到模型输出" : debugLog.lastRawOutput)
+            .font(.system(.caption, design: .monospaced))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .textSelection(.enabled)
+        }
+        .frame(maxHeight: 160)
+        Divider()
+        Text("执行日志：").fontWeight(.semibold)
+        ScrollView(.vertical) {
+          Text(debugLog.lines.joined(separator: "\n"))
+            .font(.system(.caption, design: .monospaced))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .textSelection(.enabled)
+        }
+        .frame(maxHeight: 160)
+        HStack {
+          Button("复制日志") {
+            UIPasteboard.general.string = debugLog.report()
+          }
+          .buttonStyle(.bordered)
+          Button("清空") { debugLog.reset() }
+            .buttonStyle(.bordered)
+        }
+        Text("仅 Debug 显示。原始文字可能含有私人场景信息，分享前请检查并隐去敏感内容。")
+          .font(.caption2)
+          .foregroundColor(.yellow)
+      }
+      .font(.footnote)
+      .padding(.top, 10)
+    } label: {
+      Label("FastVLM 调试面板（Debug）", systemImage: "ladybug")
+        .font(.headline)
+    }
+    .tint(.white)
+    .foregroundColor(.white)
+    .padding()
+    .background(Color.white.opacity(0.12))
+    .cornerRadius(16)
+  }
+  #endif
 
   private var cameraPreviewSection: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -221,6 +283,10 @@ struct ContentView: View {
       VStack(alignment: .leading, spacing: 8) {
         if viewModel.recognitionMode == .doubao {
           infoRow(title: viewModel.text.riskLevelTitle, value: viewModel.riskLevelText)
+        } else {
+          infoRow(title: viewModel.language == .english ? "Potential risk (unverified)" :
+                    (viewModel.language == .traditionalChinese ? "潛在風險（未驗證）" : "潜在风险（未验证）"),
+                  value: viewModel.riskLevelText)
         }
         infoRow(title: viewModel.text.mainSituationTitle, value: viewModel.mainObstacleText)
         if viewModel.recognitionMode == .doubao {
