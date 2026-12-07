@@ -20,6 +20,7 @@ struct ContentView: View {
         ScrollView {
           VStack(spacing: 24) {
             headerSection
+            recognitionModeSection
             cameraPreviewSection
             statusCard
             resultCard
@@ -83,6 +84,58 @@ struct ContentView: View {
     }
     .accessibilityElement(children: .combine)
     .accessibilityLabel(viewModel.text.headerAccessibilityLabel)
+  }
+
+  /// 首页选择本地还是云端，原有摄像头和结果卡片都共用。
+  private var recognitionModeSection: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("识别引擎")
+        .font(.headline)
+        .foregroundColor(.white)
+
+      Picker("识别引擎", selection: Binding(
+        get: { viewModel.recognitionMode },
+        set: { viewModel.selectRecognitionMode($0) }
+      )) {
+        ForEach(RecognitionMode.allCases) { mode in
+          Text(mode.rawValue).tag(mode)
+        }
+      }
+      .pickerStyle(.segmented)
+      .accessibilityLabel("选择视觉分析引擎")
+
+      if viewModel.recognitionMode == .fastVLM {
+        HStack(spacing: 12) {
+          Button(viewModel.fastVLMIsReady ? "模型已加载" : "加载 FastVLM 模型") {
+            viewModel.loadFastVLM()
+          }
+          .buttonStyle(.borderedProminent)
+          .disabled(viewModel.fastVLMIsReady || viewModel.fastVLMIsLoading)
+
+          if viewModel.fastVLMIsLoading {
+            ProgressView().tint(.white)
+          }
+        }
+        Text(viewModel.fastVLMStatus)
+          .font(.footnote)
+          .foregroundColor(.white.opacity(0.8))
+        if viewModel.lastLocalLatencyMs > 0 {
+          Text(String(format: "上次本地推理：%.0f ms", viewModel.lastLocalLatencyMs))
+            .font(.caption.monospacedDigit())
+            .foregroundColor(.white.opacity(0.7))
+        }
+        Text("实验模式：英文场景描述，不提供安全等级或行走方向。")
+          .font(.caption)
+          .foregroundColor(.yellow)
+      } else {
+        Text("豆包云端模式：保留原有拍照、连续分析和语音反馈。")
+          .font(.caption)
+          .foregroundColor(.white.opacity(0.8))
+      }
+    }
+    .padding()
+    .background(Color.white.opacity(0.12))
+    .cornerRadius(20)
   }
 
   private var cameraPreviewSection: some View {
@@ -166,9 +219,13 @@ struct ContentView: View {
         .background(Color.white.opacity(0.3))
 
       VStack(alignment: .leading, spacing: 8) {
-        infoRow(title: viewModel.text.riskLevelTitle, value: viewModel.riskLevelText)
+        if viewModel.recognitionMode == .doubao {
+          infoRow(title: viewModel.text.riskLevelTitle, value: viewModel.riskLevelText)
+        }
         infoRow(title: viewModel.text.mainSituationTitle, value: viewModel.mainObstacleText)
-        infoRow(title: viewModel.text.suggestedDirectionTitle, value: viewModel.directionText(viewModel.latestResult.direction))
+        if viewModel.recognitionMode == .doubao {
+          infoRow(title: viewModel.text.suggestedDirectionTitle, value: viewModel.directionText(viewModel.latestResult.direction))
+        }
       }
     }
     .padding()
@@ -211,7 +268,7 @@ struct ContentView: View {
                 .padding()
         }
         .buttonStyle(.borderedProminent)
-
+        .disabled(viewModel.isContinuousMode)
 
         LargeActionButton(
             title: viewModel.isContinuousMode ? "停止连续识别" : "开始连续识别",

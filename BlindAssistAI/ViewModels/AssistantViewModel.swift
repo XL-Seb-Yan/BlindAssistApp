@@ -5,6 +5,16 @@ import UIKit
 @MainActor
 final class AssistantViewModel: ObservableObject {
   @Published var language: AppLanguage = .simplifiedChinese
+
+  // 当前识别模式：默认云端，保留以前课堂已经跑通的功能。
+  @Published var recognitionMode: RecognitionMode = .doubao
+  @Published var fastVLMIsLoading = false
+  @Published var fastVLMIsReady = false
+  @Published var fastVLMStatus = "本地模型尚未加载"
+  @Published var lastLocalLatencyMs: Double = 0
+
+  // 复用一份 FastVLM 模型对象，不要每帧重复初始化。
+  private let localVision = FastVLMLocalVisionService()
   @Published var status: AssistantStatus = .idle
     @Published var isContinuousMode = false
     @Published var continuousAnalysisCount = 0
@@ -48,6 +58,65 @@ final class AssistantViewModel: ObservableObject {
     language = language.next
     speechManager.speak(text.languageChanged, language: language.speechCode)
   }
+
+    /// 切换识别引擎时停止当前循环，保证不会把旧帧结果混入新模式。
+    func selectRecognitionMode(_ mode: RecognitionMode) {
+        guard recognitionMode != mode else { return }
+        stopContinuousMode()
+        speechManager.stop()
+        recognitionMode = mode
+        capturedImage = nil
+        lastLocalLatencyMs = 0
+        status = .idle
+        // 重置结果，避免切到本地时仍显示上一次云端给出的风险/方向。
+        latestResult = VisionAnalysisResult(
+            riskLevel: .unknown,
+            mainObstacle: LocalizedText(chinese: "尚未开始识别", english: "Not scanned yet"),
+            direction: "unknown",
+            spokenResponse: LocalizedText(chinese: "请选择识别并开始分析", english: "Select a mode and start scanning")
+        )
+    }
+
+    /// 加载操作由按钮触发，不能在首页 .onAppear 自动调用。
+    func loadFastVLM() {
+        guard !fastVLMIsLoading, !fastVLMIsReady else { return }
+        fastVLMIsLoading = true
+        fastVLMStatus = "正在加载 FastVLM 0.5B..."
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.fastVLMIsLoading = false }
+            do {
+                try await self.localVision.prepare()
+                self.fastVLMIsReady = self.localVision.loaded
+                self.fastVLMStatus = self.fastVLMIsReady ? "FastVLM 已加载，可以识别" : "模型未能加载"
+            } catch {
+                self.fastVLMStatus = "加载失败：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// 云端、本地共同返回原有 VisionAnalysisResult，不改现有 UI 数据结构。
+    private func analyzeWithSelectedMode(_ image: UIImage, mode: RecognitionMode)
+        async throws -> VisionAnalysisResult {
+        switch mode {
+        case .doubao:
+            return try await analyzer.analyzeImage(image)
+        case .fastVLM:
+            let output = try await localVision.analyze(image)
+            lastLocalLatencyMs = output.milliseconds
+            return output.result
+        }
+    }
+
+    /// 本地只播报模型原文，不触发原有云端风险等级的震动提示。
+    private func presentFeedback(_ result: VisionAnalysisResult, mode: RecognitionMode) {
+        switch mode {
+        case .doubao:
+            handleResultFeedback(result)
+        case .fastVLM:
+            speechManager.speak(result.spokenResponse.english, language: "en-US")
+        }
+    }
 
     func openCamera() {
         if isContinuousMode { stopContinuousMode() }
@@ -103,6 +172,13 @@ final class AssistantViewModel: ObservableObject {
             return
         }
 
+        let selectedMode = recognitionMode
+        if selectedMode == .fastVLM && !fastVLMIsReady {
+            alertMessage = "请先点击‘加载本地模型’，待加载完成后再拍照。"
+            showAlert = true
+            return
+        }
+
         status = .analyzing
 
         speechManager.speak(
@@ -112,14 +188,16 @@ final class AssistantViewModel: ObservableObject {
 
         Task { @MainActor in
             do {
-                let result = try await analyzer.analyzeImage(image)
+                let result = try await analyzeWithSelectedMode(image, mode: selectedMode)
+                guard recognitionMode == selectedMode else { return }
 
                 latestResult = result
                 status = .completed
 
-                handleResultFeedback(result)
+                presentFeedback(result, mode: selectedMode)
 
             } catch {
+                guard recognitionMode == selectedMode else { return }
                 latestResult = VisionAnalysisResult(
                     riskLevel: .unknown,
                     mainObstacle: LocalizedText(
@@ -143,6 +221,11 @@ final class AssistantViewModel: ObservableObject {
 
     func startContinuousMode() {
         guard !isContinuousMode else { return }
+        if recognitionMode == .fastVLM && !fastVLMIsReady {
+            alertMessage = "请先加载 FastVLM 模型，再开始连续识别。"
+            showAlert = true
+            return
+        }
 
         liveRunID += 1
         isContinuousMode = true
@@ -185,6 +268,7 @@ final class AssistantViewModel: ObservableObject {
         guard isContinuousMode, liveAnalysisTask == nil else { return }
 
         let currentRun = liveRunID
+        let selectedMode = recognitionMode
         capturedImage = image
         status = .analyzing
         continuousAnalysisCount += 1
@@ -193,7 +277,7 @@ final class AssistantViewModel: ObservableObject {
             guard let self else { return }
 
             do {
-                let result = try await self.analyzer.analyzeImage(image)
+                let result = try await self.analyzeWithSelectedMode(image, mode: selectedMode)
                 guard self.isContinuousMode,
                       self.liveRunID == currentRun,
                       !Task.isCancelled else { return }
@@ -207,7 +291,7 @@ final class AssistantViewModel: ObservableObject {
                 if signature != self.lastSpokenSignature && (riskChanged || enoughTimePassed) {
                     self.lastSpokenSignature = signature
                     self.lastSpokenAt = Date()
-                    self.handleResultFeedback(result)
+                    self.presentFeedback(result, mode: selectedMode)
                 }
 
             } catch {
@@ -246,7 +330,9 @@ final class AssistantViewModel: ObservableObject {
             self.liveAnalysisTask = nil
             if self.continuousAnalysisCount >= self.maxAnalysesPerSession {
                 self.stopContinuousMode()
-                self.alertMessage = "本轮已进行 24 次分析。为控制费用，请手动重新开始。"
+                self.alertMessage = selectedMode == .fastVLM
+                    ? "本轮已进行 24 次本地分析。为控制设备负载，请手动重新开始。"
+                    : "本轮已进行 24 次云端分析。为控制费用，请手动重新开始。"
                 self.showAlert = true
             } else {
                 self.scheduleNextFrame(run: currentRun)
@@ -535,9 +621,9 @@ struct AppText {
 
   var safetyText: String {
     localized(
-      traditional: "本 App 目前是學習與演示原型，只能作為環境感知輔助工具，不能替代導盲杖、導盲犬或真人協助。目前版本已加入真實拍照功能，但 AI 分析仍為模擬結果。",
-      simplified: "本 App 目前是学习与演示原型，只能作为环境感知辅助工具，不能替代导盲杖、导盲犬或真人协助。当前版本已加入真实拍照功能，但 AI 分析仍为模拟结果。",
-      english: "This app is currently a learning and demo prototype. It is only an environmental awareness aid and cannot replace a white cane, guide dog, or human assistance. This version supports real photo capture, but AI analysis is still simulated."
+      traditional: "本 App 為教育與演示原型。AI 描述可能出錯、遺漏或延遲，不能作為行走或避障指令，也不能代替導盲杖、導盲犬或真人協助。",
+      simplified: "本 App 是教育与演示原型。AI 描述可能错误、遗漏或延迟，不能作为行走或避障指令，也不能替代盲杖、导盲犬或真人协助。",
+      english: "This is an educational prototype. AI descriptions may be inaccurate, incomplete or delayed. Never rely on them for walking guidance, and do not replace a cane, guide dog or human assistance."
     )
   }
 
