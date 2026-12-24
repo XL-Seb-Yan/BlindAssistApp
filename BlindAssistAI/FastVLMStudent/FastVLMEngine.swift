@@ -7,6 +7,7 @@ import UIKit
 /// All model initialization and inference happens inside FastVLM.framework.
 @MainActor
 final class FastVLMEngine {
+    private static var isAnalyzing = false
     private let bridge = BlindAssistFastVLMBridge()
 
     var loaded: Bool { bridge.loaded }
@@ -19,6 +20,13 @@ final class FastVLMEngine {
     func analyze(image: UIImage,
                  prompt: String = FastVLMPrompt.obstacleAwareness) async throws
         -> (text: String, milliseconds: Double) {
-        try await bridge.analyze(image: image, prompt: prompt)
+        guard !Self.isAnalyzing else {
+            throw NSError(domain: "BlindAssist.FastVLM", code: 2002,
+                          userInfo: [NSLocalizedDescriptionKey: "The previous analysis is still finishing. Please try again."])
+        }
+        Self.isAnalyzing = true
+        defer { Self.isAnalyzing = false }
+        try Task.checkCancellation()
+        return try await bridge.analyze(image: image, prompt: prompt)
     }
 }

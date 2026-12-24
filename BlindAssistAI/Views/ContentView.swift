@@ -133,7 +133,7 @@ struct ContentView: View {
             .font(.caption.monospacedDigit())
             .foregroundColor(.white.opacity(0.7))
         }
-        Text("实验模式：短 JSON + 初步潜在风险提醒（未经验证）；不提供行走方向。")
+        Text("实验模式：场景描述和初步潜在风险提醒（未经验证）；不提供行走方向。")
           .font(.caption)
           .foregroundColor(.yellow)
       } else {
@@ -154,7 +154,7 @@ struct ContentView: View {
     DisclosureGroup {
       VStack(alignment: .leading, spacing: 10) {
         Text("阶段：\(debugLog.stage)")
-        Text("JSON：\(debugLog.parseStatus)")
+        Text("文本处理：\(debugLog.parseStatus)")
         Text("上次本地耗时：\(debugLog.latencyText)")
         Divider()
         Text("FastVLM 原始返回：").fontWeight(.semibold)
@@ -288,25 +288,25 @@ struct ContentView: View {
                     (viewModel.language == .traditionalChinese ? "潛在風險（未驗證）" : "潜在风险（未验证）"),
                   value: viewModel.riskLevelText)
         }
-        infoRow(title: viewModel.text.mainSituationTitle, value: viewModel.mainObstacleText)
         if let spatial = viewModel.latestResult.spatialObservation {
-          infoRow(title: viewModel.language == .english ? "Objects (image position)" : "物体（画面位置）",
-                  value: spatial.obstacles.isEmpty ? "—" : spatial.obstacles.map { "\($0.category.rawValue): \($0.imagePosition.rawValue)" }.joined(separator: ", "))
-          infoRow(title: viewModel.language == .english ? "Uncertain" : "不确定", value: spatial.isUncertain ? "Yes / 是" : "No / 否")
+          if viewModel.recognitionMode == .doubao {
+            infoRow(title: viewModel.text.mainSituationTitle, value: viewModel.mainObstacleText)
+          } else {
+          infoRow(title: viewModel.language == .english ? "Scene description (original English)" : (viewModel.language == .traditionalChinese ? "場景描述（英文原文）" : "场景描述（英文原文）"), value: spatial.sceneDescription.isEmpty ? "—" : spatial.sceneDescription)
+          }
+          infoRow(title: viewModel.language == .english ? "Described objects and image positions" : (viewModel.language == .traditionalChinese ? "描述物體及畫面位置" : "描述物体及画面位置"), value: spatial.obstacles.isEmpty ? "—" : SpatialFeedbackGenerator().objectList(spatial, language: viewModel.language))
+          infoRow(title: viewModel.language == .english ? "Uncertainty" : (viewModel.language == .traditionalChinese ? "不確定性" : "不确定性"), value: viewModel.language == .english ? "Model observations and positions are unverified; distance and route are unknown." : (viewModel.language == .traditionalChinese ? "模型描述及位置未經驗證；距離和路線未知。" : "模型描述及位置未经验证；距离和路线未知。"))
+          infoRow(title: viewModel.language == .english ? "Source" : "识别来源", value: viewModel.recognitionMode == .doubao ? "Doubao" : "FastVLM")
+        } else {
+          infoRow(title: viewModel.text.mainSituationTitle, value: viewModel.mainObstacleText)
+          infoRow(title: viewModel.language == .english ? "Source" : "识别来源", value: viewModel.recognitionMode.rawValue)
         }
       }
     }
     .padding()
     .background(viewModel.resultBackgroundColor)
     .cornerRadius(20)
-    .accessibilityElement(children: .combine)
-    .accessibilityLabel(
-      viewModel.text.resultAccessibilityLabel(
-        response: viewModel.spokenResponseText,
-        riskLevel: viewModel.riskLevelText,
-        obstacle: viewModel.mainObstacleText
-      )
-    )
+    .accessibilityElement(children: .contain)
   }
 
   private func infoRow(title: String, value: String) -> some View {

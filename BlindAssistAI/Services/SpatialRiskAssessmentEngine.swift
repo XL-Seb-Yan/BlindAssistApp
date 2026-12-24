@@ -1,42 +1,64 @@
 import Foundation
 
 enum AssistanceAction: String { case stopAndCheck, caution, requestMoreInformation, unknown }
-struct SpatialRiskAssessment {
-    let level: RiskLevel
-    let action: AssistanceAction
-    let evidence: String
-}
+struct SpatialRiskAssessment { let level: RiskLevel; let action: AssistanceAction; let evidence: String }
 struct SpatialRiskAssessmentEngine {
     func assess(_ observation: SpatialObservation) -> SpatialRiskAssessment {
-        guard !observation.isUncertain, !observation.obstacles.isEmpty else {
-            return SpatialRiskAssessment(level: .unknown, action: .requestMoreInformation, evidence: "Insufficient or uncertain visual evidence")
+        guard !observation.sceneDescription.isEmpty else { return .init(level: .unknown, action: .unknown, evidence: "No usable scene description") }
+        let hazards = observation.obstacles.filter { [.stairs, .step, .drop].contains($0.category) }
+        if let hazard = hazards.first(where: { !$0.identificationUncertain && $0.imagePosition != .unknown }) {
+            return .init(level: .medium, action: .stopAndCheck,
+                         evidence: "\(hazard.source.rawValue) describes \(hazard.category.rawValue) at image \(hazard.imagePosition.rawValue). Potential change in footing; proximity unknown.")
         }
-        let positionsByCategory = Dictionary(grouping: observation.obstacles, by: { $0.category })
-        if positionsByCategory.values.contains(where: { Set($0.map { $0.imagePosition }.filter { $0 != .unknown }).count > 1 }) {
-            return SpatialRiskAssessment(level: .unknown, action: .requestMoreInformation, evidence: "Conflicting object positions")
+        if let hazard = hazards.first {
+            return .init(level: .unknown, action: .stopAndCheck,
+                         evidence: "Possible \(hazard.category.rawValue); identification or image position unresolved")
         }
-        // Coarse language output alone cannot establish proximity or collision risk.
-        let credible = observation.obstacles.filter { $0.source == .detector && $0.boundingBox != nil && ($0.confidence ?? 0) >= 0.7 }
-        guard let first = credible.first else {
-            return SpatialRiskAssessment(level: .unknown, action: .requestMoreInformation, evidence: "No independently localized evidence")
+        if let object = observation.obstacles.first {
+            return .init(level: .unknown, action: .caution, evidence: "Language describes \(object.category.rawValue); obstacle status, distance and path are unverified")
         }
-        return SpatialRiskAssessment(level: .medium, action: .caution, evidence: "Detector observed \(first.category.rawValue); distance and path are unknown")
+        return .init(level: .unknown, action: .requestMoreInformation, evidence: "No recognized object; absence of a detection does not establish safety")
     }
 }
 struct SpatialFeedbackGenerator {
     func make(_ observation: SpatialObservation, assessment: SpatialRiskAssessment) -> LocalizedText {
-        let sorted = observation.obstacles.sorted { priority($0.category) < priority($1.category) }
-        let items = Array(sorted.prefix(3))
-        let en = items.map { "possible \($0.category.rawValue)" + position($0.imagePosition, language: .english) }.joined(separator: ", ")
-        let cn = items.map { position($0.imagePosition, language: .simplifiedChinese) + "可能有" + name($0.category, traditional: false) }.joined(separator: "，")
-        let hk = items.map { position($0.imagePosition, language: .traditionalChinese) + "可能有" + name($0.category, traditional: true) }.joined(separator: "，")
-        return LocalizedText(traditionalChinese: (hk.isEmpty ? "未能確認畫面內容" : "畫面" + hk) + "。停低先，確認周圍環境。",
-                             simplifiedChinese: (cn.isEmpty ? "无法确认画面内容" : "画面" + cn) + "。请暂停并核实周围环境。",
-                             english: (en.isEmpty ? "The image could not be assessed reliably" : "In the image: " + en) + ". Please pause and check your surroundings.")
+        let items = Array(observation.obstacles.sorted { priority($0.category) < priority($1.category) }.prefix(3))
+        guard !items.isEmpty else {
+            if assessment.action == .requestMoreInformation {
+                return .init(traditionalChinese: "畫面入面嘅物件未確認到，可以再影一張。", simplifiedChinese: "画面中的物体尚未确认，可以再拍一张。", english: "No objects identified. Another image may help.")
+            }
+            return LocalizedText(traditionalChinese: "未能確認畫面有乜，請留意周圍環境。", simplifiedChinese: "无法确认画面中的物体，请留意周围环境。", english: "The objects in the image could not be identified. Please check your surroundings.")
+        }
+        let en = items.map { item -> String in
+            let possible = item.identificationUncertain || [.stairs, .step, .drop].contains(item.category)
+            let noun = englishName(item.category)
+            let subject = possible ? "There may be " + noun : noun.prefix(1).uppercased() + noun.dropFirst() + " is visible"
+            return subject + position(item.imagePosition, language: .english)
+        }.joined(separator: ". ")
+        let cn = items.map { position($0.imagePosition, language: .simplifiedChinese) + (($0.identificationUncertain || [.stairs, .step, .drop].contains($0.category)) ? "可能有" : "有") + name($0.category, traditional: false) }.joined(separator: "，")
+        let hk = items.map { position($0.imagePosition, language: .traditionalChinese) + (($0.identificationUncertain || [.stairs, .step, .drop].contains($0.category)) ? "可能有" : "有") + name($0.category, traditional: true) }.joined(separator: "，")
+        let stop = assessment.action == .stopAndCheck
+        return LocalizedText(traditionalChinese: "畫面" + hk + (stop ? "。停低先，確認清楚周圍環境。" : "，留意周圍環境。"), simplifiedChinese: "画面" + cn + (stop ? "，请暂停并确认周围环境。" : "，请留意周围环境。"), english: en + (stop ? ". Please pause and check your surroundings." : ". Please check your surroundings."))
     }
-    private func priority(_ c: ObstacleCategory) -> Int { switch c { case .stairs, .drop: return 0; case .vehicle: return 1; default: return 2 } }
+    func objectList(_ observation: SpatialObservation, language: AppLanguage) -> String {
+        observation.obstacles.map { item in
+            let location = position(item.imagePosition, language: language)
+            if language == .english {
+                let label = item.identificationUncertain ? "possibly " : ""
+                return label + englishName(item.category) + (location.isEmpty ? " (position unknown)" : location)
+            }
+            let hk = language == .traditionalChinese
+            let label = (item.identificationUncertain ? "可能有" : "有") + name(item.category, traditional: hk)
+            if item.imagePosition == .unknown {
+                return label + (hk ? "（位置未確認）" : "（位置未知）")
+            }
+            return (hk ? "畫面" : "画面") + location + label
+        }.joined(separator: language == .english ? ", " : "，")
+    }
+    private func priority(_ c: ObstacleCategory) -> Int { switch c { case .stairs, .step, .drop: return 0; case .vehicle: return 1; default: return 2 } }
+    private func englishName(_ c: ObstacleCategory) -> String { switch c { case .step: return "a step"; case .chair: return "a chair"; case .table: return "a table"; case .person: return "a person"; case .vehicle: return "a vehicle"; case .obstacle: return "an obstacle"; case .drop: return "a drop"; case .stairs: return "stairs" } }
     private func name(_ c: ObstacleCategory, traditional: Bool) -> String {
-        switch c { case .chair: return traditional ? "櫈" : "椅子"; case .stairs: return traditional ? "樓梯" : "楼梯"; case .vehicle: return traditional ? "車輛" : "车辆"; case .drop: return traditional ? "高度變化" : "高度变化"; case .obstacle: return traditional ? "障礙物" : "障碍物" }
+        switch c { case .step: return traditional ? "梯級" : "台阶"; case .chair: return traditional ? "張櫈" : "一把椅子"; case .stairs: return traditional ? "樓梯" : "楼梯"; case .vehicle: return traditional ? "車" : "车辆"; case .drop: return traditional ? "落差" : "落差"; case .obstacle: return traditional ? "障礙物" : "障碍物"; case .table: return traditional ? "張枱" : "一张桌子"; case .person: return traditional ? "人" : "一个人" }
     }
     private func position(_ p: HorizontalPosition, language: AppLanguage) -> String {
         switch (p, language) {

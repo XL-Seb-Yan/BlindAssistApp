@@ -2,12 +2,13 @@ import Foundation
 import UIKit
 import CryptoKit
 
-/// 本地 FastVLM 输出小 JSON；在 App 层验证并转换成与豆包相同的 VisionAnalysisResult。
+/// Convert a FastVLM scene description to the same result type used by cloud analysis.
 /// 本服务仅依赖已经修好的 FastVLMEngine / Bridge，不直接 import MLX。
 @MainActor
 final class FastVLMLocalVisionService {
     private let engine = FastVLMEngine()
     #if DEBUG
+    private var frameNumber = 0
     private var previousFingerprint: String?
     private var previousOutput: String?
     #endif
@@ -29,7 +30,10 @@ final class FastVLMLocalVisionService {
                 userInfo: [NSLocalizedDescriptionKey: "Please load FastVLM first."]
             )
         }
+        try Task.checkCancellation()
         #if DEBUG
+            frameNumber += 1
+            FastVLMDebugLog.shared.event("Inference frame", detail: "number=\(frameNumber)")
             // 计算当前输入图片的指纹，确认每次分析的是不是新画面。
             if let imageData = image.jpegData(compressionQuality: 0.6) {
                 let fingerprint = SHA256.hash(data: imageData)
@@ -45,7 +49,6 @@ final class FastVLMLocalVisionService {
                 )
             }
             #endif
-        // 让视觉模型只生成少量 JSON 观察字段。
         #if DEBUG
         FastVLMDebugLog.shared.event("开始 FastVLM 本地推理")
         #endif
@@ -61,45 +64,26 @@ final class FastVLMLocalVisionService {
             #endif
             throw error
         }
-        let observation = FastVLMObservationParser.parse(output.text)
+        try Task.checkCancellation()
         #if DEBUG
-        let repeatedOutput = previousOutput == output.text
-        previousOutput = output.text
-        FastVLMDebugLog.shared.event("Model response comparison", detail: "repeatedOutput=\(repeatedOutput)")
-        FastVLMDebugLog.shared.modelOutput(
-            raw: output.text,
-            isValidJSON: observation != nil,
-            hazard: observation?.hazard,
-            position: observation?.position,
-            uncertain: observation?.uncertain,
-            milliseconds: output.milliseconds
-        )
+        let processingStart = ProcessInfo.processInfo.systemUptime
         #endif
-
-        // JSON 不合法时，保守返回 unknown，不虚构风险等级或行走路线。
-        // 可以在调试时通过下方日志查看是否解析成功，但不打印原始图像或场景文字。
-        #if DEBUG
-        print("[FastVLMJSON] valid=\(observation != nil), latencyMs=\(Int(output.milliseconds))")
-        #endif
-
-        let rawCheck = FastVLMCoarseLocalizer().observe(output.text)
-        let scene = rawCheck.sceneDescription.isEmpty ? "" : (observation?.scene ?? output.text)
-        let spatial = FastVLMCoarseLocalizer().observe(scene)
+        let spatial = FastVLMSceneProcessor.process(output.text)
         let assessment = SpatialRiskAssessmentEngine().assess(spatial)
         let feedback = SpatialFeedbackGenerator().make(spatial, assessment: assessment)
-        let description = spatial.sceneDescription.isEmpty ? "Unable to assess the image." : spatial.sceneDescription
+        let description = spatial.sceneDescription
         var result = VisionAnalysisResult(riskLevel: assessment.level,
-            mainObstacle: LocalizedText(chinese: description, english: description),
+            mainObstacle: LocalizedText(traditionalChinese: "模型英文原文：" + description,
+                                        simplifiedChinese: "模型英文原文：" + description,
+                                        english: description.isEmpty ? "No usable scene description" : description),
             direction: "unknown", spokenResponse: feedback)
         result.spatialObservation = spatial
         #if DEBUG
-        FastVLMDebugLog.shared.event("Spatial assessment", detail: "scene=\(description), objects=\(spatial.obstacles.map { "\($0.category.rawValue):\($0.imagePosition.rawValue)" }.joined(separator: ",")), risk=\(assessment.level.rawValue), evidence=\(assessment.evidence), feedback=\(feedback.english)")
-        #endif
-        #if DEBUG
-        FastVLMDebugLog.shared.event(
-            "已生成首页结果",
-            detail: "riskLevel=\(result.riskLevel.rawValue), direction=\(result.direction)"
-        )
+        let repeatedOutput = previousOutput == output.text
+        previousOutput = output.text
+        FastVLMDebugLog.shared.modelOutput(raw: output.text, usable: spatial.hasUsableDescription,
+                                          milliseconds: output.milliseconds)
+        FastVLMDebugLog.shared.event("Spatial assessment", detail: "source=FastVLM, positionEvidence=textOnly, processingMs=\((ProcessInfo.processInfo.systemUptime - processingStart) * 1000), repeatedOutput=\(repeatedOutput), objects=\(spatial.obstacles.map { "\($0.category.rawValue):\($0.imagePosition.rawValue):uncertain=\($0.identificationUncertain)" }.joined(separator: ",")), observationUncertain=\(spatial.isUncertain), risk=\(assessment.level.rawValue), evidence=\(assessment.evidence), action=\(assessment.action.rawValue), speechEN=\(feedback.english), speechCN=\(feedback.simplifiedChinese), speechHK=\(feedback.traditionalChinese)")
         #endif
         return (result: result, milliseconds: output.milliseconds)
     }

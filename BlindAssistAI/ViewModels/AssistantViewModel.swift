@@ -22,7 +22,7 @@ final class AssistantViewModel: ObservableObject {
     let liveCamera = LiveCameraManager()
     private var liveAnalysisTask: Task<Void, Never>?
     private var nextFrameTask: Task<Void, Never>?
-    private var liveRunID = 0
+    private var liveRun = RecognitionRun()
     private var stillTask: Task<Void, Never>?
     private var stillRunID = 0
     private var lastSpokenSignature: String?
@@ -124,10 +124,11 @@ final class AssistantViewModel: ObservableObject {
                 FastVLMDebugLog.shared.event("豆包云端返回", detail: "risk=\(cloudResult.riskLevel.rawValue)")
                 #endif
                 // The cloud's free-form speech and direction are unverified navigation advice.
-                let observation = SpatialObservation(sceneDescription: cloudResult.mainObstacle.english, obstacles: [], isUncertain: true)
+                let observation = FastVLMCoarseLocalizer(source: .doubao).observe(cloudResult.mainObstacle.english)
                 let assessment = SpatialRiskAssessmentEngine().assess(observation)
                 return VisionAnalysisResult(riskLevel: assessment.level, mainObstacle: cloudResult.mainObstacle,
-                    direction: "unknown", spokenResponse: SpatialFeedbackGenerator().make(observation, assessment: assessment))
+                    direction: "unknown", spokenResponse: SpatialFeedbackGenerator().make(observation, assessment: assessment),
+                    spatialObservation: observation)
             } catch {
                 #if DEBUG
                 FastVLMDebugLog.shared.event("豆包云端失败", detail: error.localizedDescription)
@@ -136,25 +137,19 @@ final class AssistantViewModel: ObservableObject {
             }
         case .fastVLM:
             let output = try await localVision.analyze(image)
+            try Task.checkCancellation()
             lastLocalLatencyMs = output.milliseconds
             return output.result
         }
     }
 
-    /// 本地只播报模型原文，不触发原有云端风险等级的震动提示。
     private func presentFeedback(_ result: VisionAnalysisResult, mode: RecognitionMode) {
-        switch mode {
-        case .doubao:
-            handleResultFeedback(result)
-        case .fastVLM:
-            // 风险提示来自未经验证的单帧观察规则，不视为可靠导航。
-            // 使用既有语言设置播报本地的结构化结果。
-            if result.riskLevel == .high {
-                hapticManager.warning()
-            }
-            speechManager.speak(result.spokenResponse.value(for: language),
-                                language: language.speechCode)
-        }
+        if result.riskLevel == .medium { hapticManager.lightTap() }
+        let message = result.spokenResponse.value(for: language)
+        #if DEBUG
+        FastVLMDebugLog.shared.event("TTS", detail: "\(mode.rawValue) | \(language.speechCode) | \(message)")
+        #endif
+        speechManager.speak(message, language: language.speechCode)
     }
 
     func openCamera() {
@@ -276,7 +271,7 @@ final class AssistantViewModel: ObservableObject {
         }
 
         invalidateStillAnalysis()
-        liveRunID += 1
+        liveRun.invalidate()
         isContinuousMode = true
         #if DEBUG
         FastVLMDebugLog.shared.event("开始连续识别", detail: recognitionMode.rawValue)
@@ -302,7 +297,7 @@ final class AssistantViewModel: ObservableObject {
     func stopContinuousMode() {
         guard isContinuousMode else { return }
 
-        liveRunID += 1  // Invalidate any earlier response.
+        liveRun.invalidate()  // Invalidate any earlier response.
         isContinuousMode = false
         nextFrameTask?.cancel()
         nextFrameTask = nil
@@ -319,7 +314,7 @@ final class AssistantViewModel: ObservableObject {
     private func analyzeLiveFrame(_ image: UIImage) {
         guard isContinuousMode, liveAnalysisTask == nil else { return }
 
-        let currentRun = liveRunID
+        let currentRun = liveRun.token
         let selectedMode = recognitionMode
         capturedImage = image
         status = .analyzing
@@ -334,14 +329,19 @@ final class AssistantViewModel: ObservableObject {
             do {
                 let result = try await self.analyzeWithSelectedMode(image, mode: selectedMode)
                 guard self.isContinuousMode,
-                      self.liveRunID == currentRun,
+                      self.liveRun.accepts(currentRun),
                       !Task.isCancelled else { return }
 
                 let riskChanged = result.riskLevel != self.latestResult.riskLevel
                 self.latestResult = result
                 self.status = .completed
 
-                let signature = "\(result.riskLevel.rawValue)|\(result.mainObstacle.value(for: self.language))"
+                let signature: String
+                if let spatial = result.spatialObservation {
+                    signature = spatial.obstacles.map { "\($0.category.rawValue):\($0.imagePosition.rawValue):\($0.identificationUncertain)" }.sorted().joined(separator: "|") + "|" + self.language.speechCode + "|" + result.riskLevel.rawValue + "|" + SpatialRiskAssessmentEngine().assess(spatial).action.rawValue
+                } else {
+                    signature = "\(result.riskLevel.rawValue)|\(result.mainObstacle.value(for: self.language))"
+                }
                 let enoughTimePassed = Date().timeIntervalSince(self.lastSpokenAt) >= 10
                 if signature != self.lastSpokenSignature && (riskChanged || enoughTimePassed) {
                     self.lastSpokenSignature = signature
@@ -351,7 +351,7 @@ final class AssistantViewModel: ObservableObject {
 
             } catch {
                 guard self.isContinuousMode,
-                      self.liveRunID == currentRun,
+                      self.liveRun.accepts(currentRun),
                       !Task.isCancelled else { return }
 
                 print("[表情] Continuous analysis failed:", error)
@@ -382,7 +382,7 @@ final class AssistantViewModel: ObservableObject {
             }
 
             guard self.isContinuousMode,
-                  self.liveRunID == currentRun,
+                  self.liveRun.accepts(currentRun),
                   !Task.isCancelled else { return }
 
             self.liveAnalysisTask = nil
@@ -409,7 +409,7 @@ final class AssistantViewModel: ObservableObject {
 
             guard let self,
                   self.isContinuousMode,
-                  self.liveRunID == run,
+                  self.liveRun.accepts(run),
                   !Task.isCancelled else { return }
 
             self.liveCamera.requestNextFrame()

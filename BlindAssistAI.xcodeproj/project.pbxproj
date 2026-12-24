@@ -14,14 +14,14 @@
 /* Begin PBXContainerItemProxy section */
 		501CCF8230B460BC00B320EE /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 501CCF7230B460BB00B320EE /* /Users/jasonhuang/Developer/FastVLMAppleVendor/app/FastVLM.xcodeproj */;
+			containerPortal = 501CCF7230B460BB00B320EE /* Vendor/FastVLM/app/FastVLM.xcodeproj */;
 			proxyType = 2;
 			remoteGlobalIDString = C39BB3E62D79082A005DB8FB;
 			remoteInfo = FastVLM;
 		};
 		501CCF8830B4622700B320EE /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 501CCF7230B460BB00B320EE /* /Users/jasonhuang/Developer/FastVLMAppleVendor/app/FastVLM.xcodeproj */;
+			containerPortal = 501CCF7230B460BB00B320EE /* Vendor/FastVLM/app/FastVLM.xcodeproj */;
 			proxyType = 1;
 			remoteGlobalIDString = C39BB3E52D79082A005DB8FB;
 			remoteInfo = FastVLM;
@@ -43,7 +43,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		501CCF7230B460BB00B320EE /* /Users/jasonhuang/Developer/FastVLMAppleVendor/app/FastVLM.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = /Users/jasonhuang/Developer/FastVLMAppleVendor/app/FastVLM.xcodeproj; sourceTree = "<absolute>"; };
+		501CCF7230B460BB00B320EE /* Vendor/FastVLM/app/FastVLM.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = Vendor/FastVLM/app/FastVLM.xcodeproj; sourceTree = SOURCE_ROOT; };
 		50835CEB30C6CABD00ABEBC0 /* FastVLM.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = FastVLM.xcodeproj; sourceTree = "<group>"; };
 		508E3A5D2FB1D678007C927E /* BlindAssistAI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BlindAssistAI.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -109,7 +109,7 @@
 				508E3A5F2FB1D678007C927E /* BlindAssistAI */,
 				501CCF8430B461DE00B320EE /* Frameworks */,
 				508E3A5E2FB1D678007C927E /* Products */,
-				501CCF7230B460BB00B320EE /* /Users/jasonhuang/Developer/FastVLMAppleVendor/app/FastVLM.xcodeproj */,
+				501CCF7230B460BB00B320EE /* Vendor/FastVLM/app/FastVLM.xcodeproj */,
 			);
 			sourceTree = "<group>";
 		};
@@ -183,11 +183,7 @@
 			projectReferences = (
 				{
 					ProductGroup = 501CCF7330B460BB00B320EE /* Products */;
-					ProjectRef = 501CCF7230B460BB00B320EE /* /Users/jasonhuang/Developer/FastVLMAppleVendor/app/FastVLM.xcodeproj */;
-				},
-				{
-					ProductGroup = 50835CED30C6CABD00ABEBC0 /* Products */;
-					ProjectRef = 50835CEB30C6CABD00ABEBC0 /* FastVLM.xcodeproj */;
+					ProjectRef = 501CCF7230B460BB00B320EE /* Vendor/FastVLM/app/FastVLM.xcodeproj */;
 				},
 			);
 			projectRoot = "";

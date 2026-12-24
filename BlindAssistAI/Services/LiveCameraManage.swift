@@ -16,20 +16,21 @@ final class LiveCameraManager {
     var onFrame: ((UIImage) -> Void)?
     var onError: ((String) -> Void)?
 
+    private var run = RecognitionRun()
     private var shouldRun = false
 
     private lazy var worker = CameraWorker(
-        onData: { [weak self] jpegData in
+        onData: { [weak self] token, jpegData in
             Task { @MainActor [weak self] in
                 guard let self,
-                      self.shouldRun,
+                      self.shouldRun, self.run.accepts(token),
                       let image = UIImage(data: jpegData) else { return }
                 self.onFrame?(image)
             }
         },
-        onError: { [weak self] message in
+        onError: { [weak self] token, message in
             Task { @MainActor [weak self] in
-                guard let self, self.shouldRun else { return }
+                guard let self, self.shouldRun, self.run.accepts(token) else { return }
                 self.onError?(message)
             }
         }
@@ -38,16 +39,18 @@ final class LiveCameraManager {
     var session: AVCaptureSession { worker.session }
 
     func start() {
+        run.invalidate()
+        let token = run.token
         shouldRun = true
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
-            worker.start()
+            worker.start(token)
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { [weak self] allowed in
                 Task { @MainActor [weak self] in
-                    guard let self, self.shouldRun else { return }
+                    guard let self, self.shouldRun, self.run.accepts(token) else { return }
                     if allowed {
-                        self.worker.start()
+                        self.worker.start(token)
                     } else {
                         self.onError?("未取得相机权限，请在设置中允许使用相机。")
                     }
@@ -60,10 +63,11 @@ final class LiveCameraManager {
 
     func requestNextFrame() {
         guard shouldRun else { return }
-        worker.requestNextFrame()
+        worker.requestNextFrame(run.token)
     }
 
     func stop() {
+        run.invalidate()
         shouldRun = false
         worker.stop()
     }
@@ -75,18 +79,18 @@ nonisolated private final class CameraWorker: @unchecked Sendable {
     private let sessionQueue = DispatchQueue(label: "blindassist.camera.session")
     private let frameQueue = DispatchQueue(label: "blindassist.camera.frames")
     private let sampler: VideoFrameSampler
-    private let onError: @Sendable (String) -> Void
+    private let onError: @Sendable (Int, String) -> Void
     private var configured = false  // Only read/written on sessionQueue.
 
-    init(onData: @escaping @Sendable (Data) -> Void,
-         onError: @escaping @Sendable (String) -> Void) {
+    init(onData: @escaping @Sendable (Int, Data) -> Void,
+         onError: @escaping @Sendable (Int, String) -> Void) {
         self.onError = onError
         self.sampler = VideoFrameSampler(queue: frameQueue, onData: onData)
     }
 
-    func start() {
+    func start(_ token: Int) {
         sessionQueue.async { [self] in
-            if !configured && !configureSession() { return }
+            if !configured && !configureSession(token) { return }
             if !session.isRunning { session.startRunning() }
         }
     }
@@ -98,15 +102,15 @@ nonisolated private final class CameraWorker: @unchecked Sendable {
         }
     }
 
-    func requestNextFrame() {
-        sampler.requestOneFrame()
+    func requestNextFrame(_ token: Int) {
+        sampler.requestOneFrame(token)
     }
 
-    private func configureSession() -> Bool {
+    private func configureSession(_ token: Int) -> Bool {
         guard let camera = AVCaptureDevice.default(
             .builtInWideAngleCamera, for: .video, position: .back
         ), let input = try? AVCaptureDeviceInput(device: camera) else {
-            onError("无法打开后置摄像头。")
+            onError(token, "无法打开后置摄像头。")
             return false
         }
 
@@ -125,7 +129,7 @@ nonisolated private final class CameraWorker: @unchecked Sendable {
 
         guard session.canAddInput(input) else {
             session.commitConfiguration()
-            onError("无法配置摄像头输入。")
+            onError(token, "无法配置摄像头输入。")
             return false
         }
         session.addInput(input)
@@ -133,7 +137,7 @@ nonisolated private final class CameraWorker: @unchecked Sendable {
         guard session.canAddOutput(output) else {
             session.removeInput(input)
             session.commitConfiguration()
-            onError("无法配置摄像头视频输出。")
+            onError(token, "无法配置摄像头视频输出。")
             return false
         }
         session.addOutput(output)
@@ -155,27 +159,27 @@ nonisolated private final class VideoFrameSampler:
     NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
 
     private let queue: DispatchQueue
-    private let onData: @Sendable (Data) -> Void
+    private let onData: @Sendable (Int, Data) -> Void
     private let context = CIContext()
-    private var wantsFrame = false  // Only accessed on queue.
+    private var requestedRun: Int?  // Only accessed on queue.
 
-    init(queue: DispatchQueue, onData: @escaping @Sendable (Data) -> Void) {
+    init(queue: DispatchQueue, onData: @escaping @Sendable (Int, Data) -> Void) {
         self.queue = queue
         self.onData = onData
     }
 
-    func requestOneFrame() {
-        queue.async { [weak self] in self?.wantsFrame = true }
+    func requestOneFrame(_ token: Int) {
+        queue.async { [weak self] in self?.requestedRun = token }
     }
 
     func cancelPendingFrame() {
-        queue.async { [weak self] in self?.wantsFrame = false }
+        queue.async { [weak self] in self?.requestedRun = nil }
     }
 
     func captureOutput(_ output: AVCaptureOutput,
                        didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
-        guard wantsFrame,
+        guard let token = requestedRun,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
         let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
@@ -183,8 +187,8 @@ nonisolated private final class VideoFrameSampler:
               let data = UIImage(cgImage: cgImage).jpegData(compressionQuality: 0.65)
         else { return }
 
-        wantsFrame = false
-        onData(data)
+        requestedRun = nil
+        onData(token, data)
     }
 }
 

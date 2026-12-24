@@ -1,2 +1,8 @@
 .*/
 !.github/
+
+# Downloaded FastVLM model weights; see docs/SPATIAL_AWARENESS_SPRINT.md.
+Vendor/FastVLM/app/FastVLM/model/
+
+# Generated IPA files
+dist/
