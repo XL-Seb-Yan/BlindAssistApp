@@ -23,6 +23,8 @@ final class AssistantViewModel: ObservableObject {
     private var liveAnalysisTask: Task<Void, Never>?
     private var nextFrameTask: Task<Void, Never>?
     private var liveRunID = 0
+    private var stillTask: Task<Void, Never>?
+    private var stillRunID = 0
     private var lastSpokenSignature: String?
     private var lastSpokenAt = Date.distantPast
     private let maxAnalysesPerSession = 24
@@ -63,6 +65,7 @@ final class AssistantViewModel: ObservableObject {
     func selectRecognitionMode(_ mode: RecognitionMode) {
         guard recognitionMode != mode else { return }
         stopContinuousMode()
+        invalidateStillAnalysis()
         speechManager.stop()
         recognitionMode = mode
         #if DEBUG
@@ -120,7 +123,11 @@ final class AssistantViewModel: ObservableObject {
                 #if DEBUG
                 FastVLMDebugLog.shared.event("豆包云端返回", detail: "risk=\(cloudResult.riskLevel.rawValue)")
                 #endif
-                return cloudResult
+                // The cloud's free-form speech and direction are unverified navigation advice.
+                let observation = SpatialObservation(sceneDescription: cloudResult.mainObstacle.english, obstacles: [], isUncertain: true)
+                let assessment = SpatialRiskAssessmentEngine().assess(observation)
+                return VisionAnalysisResult(riskLevel: assessment.level, mainObstacle: cloudResult.mainObstacle,
+                    direction: "unknown", spokenResponse: SpatialFeedbackGenerator().make(observation, assessment: assessment))
             } catch {
                 #if DEBUG
                 FastVLMDebugLog.shared.event("豆包云端失败", detail: error.localizedDescription)
@@ -151,6 +158,7 @@ final class AssistantViewModel: ObservableObject {
     }
 
     func openCamera() {
+        invalidateStillAnalysis()
         if isContinuousMode { stopContinuousMode() }
         status = .ready
 
@@ -214,6 +222,8 @@ final class AssistantViewModel: ObservableObject {
             return
         }
 
+        invalidateStillAnalysis()
+        let requestID = stillRunID
         status = .analyzing
 
         speechManager.speak(
@@ -221,10 +231,10 @@ final class AssistantViewModel: ObservableObject {
             language: language.speechCode
         )
 
-        Task { @MainActor in
+        stillTask = Task { @MainActor in
             do {
                 let result = try await analyzeWithSelectedMode(image, mode: selectedMode)
-                guard recognitionMode == selectedMode else { return }
+                guard recognitionMode == selectedMode, stillRunID == requestID, !Task.isCancelled else { return }
 
                 latestResult = result
                 status = .completed
@@ -235,7 +245,7 @@ final class AssistantViewModel: ObservableObject {
                 #if DEBUG
                 FastVLMDebugLog.shared.event("拍照分析报错", detail: error.localizedDescription)
                 #endif
-                guard recognitionMode == selectedMode else { return }
+                guard recognitionMode == selectedMode, stillRunID == requestID, !Task.isCancelled else { return }
                 latestResult = VisionAnalysisResult(
                     riskLevel: .unknown,
                     mainObstacle: LocalizedText(
@@ -265,6 +275,7 @@ final class AssistantViewModel: ObservableObject {
             return
         }
 
+        invalidateStillAnalysis()
         liveRunID += 1
         isContinuousMode = true
         #if DEBUG
@@ -313,6 +324,9 @@ final class AssistantViewModel: ObservableObject {
         capturedImage = image
         status = .analyzing
         continuousAnalysisCount += 1
+        #if DEBUG
+        FastVLMDebugLog.shared.event("Frame", detail: "number=\(continuousAnalysisCount), source=\(selectedMode.rawValue)")
+        #endif
 
         liveAnalysisTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -404,6 +418,8 @@ final class AssistantViewModel: ObservableObject {
 
 
   func simulateHighRisk() {
+    invalidateStillAnalysis()
+    if isContinuousMode { stopContinuousMode() }
     let mockAnalyzer = MockVisionAnalyzer()
     let result = mockAnalyzer.highRiskScene()
     
@@ -412,7 +428,14 @@ final class AssistantViewModel: ObservableObject {
     handleResultFeedback(result)
   }
 
+  private func invalidateStillAnalysis() {
+    stillRunID += 1
+    stillTask?.cancel()
+    stillTask = nil
+  }
+
   func pause() {
+    invalidateStillAnalysis()
       if isContinuousMode { stopContinuousMode() }
     status = .paused
     hapticManager.lightTap()

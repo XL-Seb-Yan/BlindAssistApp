@@ -1,0 +1,9 @@
+# Spatial awareness sprint
+
+The local camera frame goes through the existing FastVLM framework bridge, then a coarse text adapter produces spatial observations. The separate risk engine and feedback generator consume those observations; the app displays the original scene text and speaks cautious feedback. Image position is not a travel direction. The cloud response remains compatible with the existing backend; cloud-generated speech, risk, and directions are not trusted as navigation advice. Cloud use remains selected explicitly; no automatic upload was added.
+
+The language adapter recognizes a small English vocabulary and simple position phrases. It is uncertain by design, supplies no confidence or boxes, and can miss or misassociate objects. No empty result establishes safety. The risk output is a provisional heuristic, not a validated collision assessment. No safe route is produced. A mock localizer supports deterministic fixtures.
+
+The project references `/Users/jasonhuang/Developer/FastVLMAppleVendor/app/FastVLM.xcodeproj`, which is not in this checkout. The repository bridge override has a 72-token limit, but it is not the referenced framework source; verify the actual compiled source on the development machine. Do not add MLX to the app target. Validate model output and cancellation on an iPhone.
+
+To add a detector, integrate a verified Core ML model with appropriate licensing and measured performance, implement `ObstacleLocalizing` or an image-based counterpart off the main thread, transform its boxes into normalized image coordinates after accounting for rotation, and preserve confidence and provenance. Validate calibration, false negatives, contradictions, and real-world performance before relying on risk rules. Directional navigation requires separate geometric and safety validation.

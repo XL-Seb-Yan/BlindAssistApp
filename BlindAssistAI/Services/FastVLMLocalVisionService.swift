@@ -7,6 +7,10 @@ import CryptoKit
 @MainActor
 final class FastVLMLocalVisionService {
     private let engine = FastVLMEngine()
+    #if DEBUG
+    private var previousFingerprint: String?
+    private var previousOutput: String?
+    #endif
 
     var loaded: Bool { engine.loaded }
 
@@ -32,9 +36,11 @@ final class FastVLMLocalVisionService {
                     .map { String(format: "%02x", $0) }
                     .joined()
 
+                let repeated = previousFingerprint == fingerprint
+                previousFingerprint = fingerprint
                 FastVLMDebugLog.shared.event(
                     "输入画面",
-                    detail: "SHA256=\(fingerprint.prefix(12)), " +
+                    detail: "SHA256=\(fingerprint), repeatedFrame=\(repeated), " +
                             "size=\(Int(image.size.width))x\(Int(image.size.height))"
                 )
             }
@@ -47,7 +53,7 @@ final class FastVLMLocalVisionService {
         do {
             output = try await engine.analyze(
                 image: image,
-                prompt: FastVLMJSONPrompt.observation
+                prompt: "Describe the visible objects and their positions in this image in one short sentence."
             )
         } catch {
             #if DEBUG
@@ -57,6 +63,9 @@ final class FastVLMLocalVisionService {
         }
         let observation = FastVLMObservationParser.parse(output.text)
         #if DEBUG
+        let repeatedOutput = previousOutput == output.text
+        previousOutput = output.text
+        FastVLMDebugLog.shared.event("Model response comparison", detail: "repeatedOutput=\(repeatedOutput)")
         FastVLMDebugLog.shared.modelOutput(
             raw: output.text,
             isValidJSON: observation != nil,
@@ -73,7 +82,19 @@ final class FastVLMLocalVisionService {
         print("[FastVLMJSON] valid=\(observation != nil), latencyMs=\(Int(output.milliseconds))")
         #endif
 
-        let result = FastVLMRiskAdapter.convert(observation)
+        let rawCheck = FastVLMCoarseLocalizer().observe(output.text)
+        let scene = rawCheck.sceneDescription.isEmpty ? "" : (observation?.scene ?? output.text)
+        let spatial = FastVLMCoarseLocalizer().observe(scene)
+        let assessment = SpatialRiskAssessmentEngine().assess(spatial)
+        let feedback = SpatialFeedbackGenerator().make(spatial, assessment: assessment)
+        let description = spatial.sceneDescription.isEmpty ? "Unable to assess the image." : spatial.sceneDescription
+        var result = VisionAnalysisResult(riskLevel: assessment.level,
+            mainObstacle: LocalizedText(chinese: description, english: description),
+            direction: "unknown", spokenResponse: feedback)
+        result.spatialObservation = spatial
+        #if DEBUG
+        FastVLMDebugLog.shared.event("Spatial assessment", detail: "scene=\(description), objects=\(spatial.obstacles.map { "\($0.category.rawValue):\($0.imagePosition.rawValue)" }.joined(separator: ",")), risk=\(assessment.level.rawValue), evidence=\(assessment.evidence), feedback=\(feedback.english)")
+        #endif
         #if DEBUG
         FastVLMDebugLog.shared.event(
             "已生成首页结果",

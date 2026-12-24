@@ -289,8 +289,10 @@ struct ContentView: View {
                   value: viewModel.riskLevelText)
         }
         infoRow(title: viewModel.text.mainSituationTitle, value: viewModel.mainObstacleText)
-        if viewModel.recognitionMode == .doubao {
-          infoRow(title: viewModel.text.suggestedDirectionTitle, value: viewModel.directionText(viewModel.latestResult.direction))
+        if let spatial = viewModel.latestResult.spatialObservation {
+          infoRow(title: viewModel.language == .english ? "Objects (image position)" : "物体（画面位置）",
+                  value: spatial.obstacles.isEmpty ? "—" : spatial.obstacles.map { "\($0.category.rawValue): \($0.imagePosition.rawValue)" }.joined(separator: ", "))
+          infoRow(title: viewModel.language == .english ? "Uncertain" : "不确定", value: spatial.isUncertain ? "Yes / 是" : "No / 否")
         }
       }
     }

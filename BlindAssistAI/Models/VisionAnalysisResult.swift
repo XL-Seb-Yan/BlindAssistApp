@@ -5,4 +5,5 @@ struct VisionAnalysisResult: Codable {
   let mainObstacle: LocalizedText
   let direction: String
   let spokenResponse: LocalizedText
+  var spatialObservation: SpatialObservation? = nil
 }
